@@ -2,7 +2,7 @@ apply plugin: 'net.neoforged.moddev'
 apply plugin: 'idea'
 
 base {
-	archivesName = "CrashAssistant-${project.name}-26.2"
+	archivesName = "CrashAssistant-${project.name}-26.4"
 }
 
 neoForge {
@@ -21,7 +21,7 @@ configurations {
 
 dependencies {
 	// Common project source files for compilation
-	compileOnly project(':common').sourceSets.main.output
+	compileOnly rootProject.project(':common').sourceSets.main.output
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

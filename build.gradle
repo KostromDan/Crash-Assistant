@@ -1,7 +1,7 @@
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
-	id 'net.neoforged.moddev' version '2.0.141' apply false
-	id 'net.minecraftforge.gradle' version '[7.0.17,8)' apply false
+	id 'net.neoforged.moddev' version '2.0.150' apply false
+//	id 'net.minecraftforge.gradle' version '[7.0.17,8)' apply false
 	id "com.modrinth.minotaur" version "2.+" apply false
 	id "net.darkhax.curseforgegradle" version "1.1.+" apply false
 }
@@ -60,18 +60,12 @@ task collectJars(type: Copy) {
 	dependsOn(
 		":fabric:build",
 		":neoforge_coremod:build",
-		":forge_coremod:build",
+//		":forge_coremod:build",
 	)
 
-	from("fabric/build/libs") {
-		include '*.jar'
-	}
-	from("neoforge_coremod/build/libs") {
-		include '*.jar'
-	}
-	from("forge_coremod/build/libs") {
-		include '*.jar'
-	}
+	from(project(':fabric').tasks.named('jar'))
+	from(project(':neoforge_coremod').tasks.named('jar'))
+//	from(project(':forge_coremod').tasks.named('jar'))
 
 	into("$rootDir/build/libs")
 }
@@ -83,7 +77,7 @@ task publishUnified {
 	dependsOn(
 			":fabric:publishUnified",
 			":neoforge_coremod:publishUnified",
-			":forge_coremod:publishUnified"
+//			":forge_coremod:publishUnified"
 	)
 }
 
@@ -92,7 +86,7 @@ task publishUnifiedToLocal {
 	dependsOn(
 			":fabric:publishUnifiedToLocal",
 			":neoforge_coremod:publishUnifiedToLocal",
-			":forge_coremod:publishUnifiedToLocal"
+//			":forge_coremod:publishUnifiedToLocal"
 	)
 }
 

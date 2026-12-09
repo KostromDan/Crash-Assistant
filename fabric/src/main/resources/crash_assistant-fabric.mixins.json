@@ -6,7 +6,7 @@
   "plugin": "dev.kostromdan.mods.crash_assistant.fabric.entrypoint.CrashAssistantIMixinPlugin",
   "client": [
     "PlayerListMixin",
-    "IntegratedServerMixin"
+    "CommandsMixin"
   ],
   "mixins": [
   ],

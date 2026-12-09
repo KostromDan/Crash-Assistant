@@ -7,7 +7,7 @@ apply plugin: 'net.neoforged.moddev'
 apply plugin: 'idea'
 
 base {
-    archivesName = "CrashAssistant-neoforge-26.2-26.3"
+    archivesName = "CrashAssistant-neoforge-26.4"
 }
 
 neoForge {
@@ -25,7 +25,7 @@ configurations {
 }
 
 dependencies {
-    compileOnly project(':neoforge').sourceSets.main.output
+    compileOnly rootProject.project(':neoforge').sourceSets.main.output
 }
 
 jar {
@@ -63,7 +63,7 @@ if (System.getenv("MODRINTH_TOKEN") != null) {
 		versionType = release_type
 		changelog = parsedChangelog
 		uploadFile = tasks.jar
-		gameVersions = ["26.2", "26.3"]
+		gameVersions = ["26.4"]
 		loaders = ["neoforge"]
 	}
 }
@@ -79,7 +79,7 @@ if (System.getenv("CF_TOKEN") != null) {
 		mainFile.changelogType = "markdown"
 		mainFile.releaseType = release_type
 
-		mainFile.addGameVersion("26.2", "26.3")
+		mainFile.addGameVersion("26.4")
 		mainFile.addEnvironment("Client")
 		mainFile.addModLoader("NeoForge")
 	}

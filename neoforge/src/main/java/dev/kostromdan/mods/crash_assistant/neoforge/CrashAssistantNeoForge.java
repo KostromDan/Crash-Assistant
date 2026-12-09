@@ -25,7 +25,7 @@ public final class CrashAssistantNeoForge {
         @SubscribeEvent
         public static void RegisterClientCommandsEvent(RegisterClientCommandsEvent event) {
             CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
-            dispatcher.register(CrashAssistantCommands.getCommands());
+            dispatcher.register(CrashAssistantCommands.getClientCommands());
         }
 
         @SubscribeEvent

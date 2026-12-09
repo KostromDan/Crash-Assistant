@@ -1,8 +1,6 @@
 package dev.kostromdan.mods.crash_assistant.common.commands;
 
 import com.mojang.blaze3d.Blaze3D;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -20,6 +18,13 @@ import dev.kostromdan.mods.crash_assistant.common_config.mod_list.ModListDiffStr
 import dev.kostromdan.mods.crash_assistant.common_config.mod_list.ModListUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SerializableCustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestLiteralString;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -43,28 +48,37 @@ public class CrashAssistantCommands {
     public static Instant lastCrashCommand = Instant.ofEpochMilli(0);
     public static boolean isDeadLocked = false;
 
-    @SuppressWarnings("unchecked")
-    public static <S> LiteralArgumentBuilder<S> getCommands() {
-        return LiteralArgumentBuilder.literal("crash_assistant")
-                .then(LiteralArgumentBuilder.literal("modlist")
-                        .then(LiteralArgumentBuilder.literal("save")
+    public static LiteralArgumentBuilder<CommandSourceStack> getCommands() {
+        return getCommands(SuggestionProviders.serverOnly((server, context, builder) -> CrashArgsSuggestions.INSTANCE.generate(context, builder)));
+    }
+
+    public static LiteralArgumentBuilder<CommandSourceStack> getClientCommands() {
+        return getCommands(CrashArgsSuggestions.INSTANCE.toBrigadier());
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> getCommands(SuggestionProvider<CommandSourceStack> flagSuggestions) {
+        var root = Commands.literal("crash_assistant")
+                .then(Commands.literal("modlist")
+                        .then(Commands.literal("save")
                                 .executes(CrashAssistantCommands::saveModlist)
-                        ).then(LiteralArgumentBuilder.literal("diff")
+                        ).then(Commands.literal("diff")
                                 .executes(CrashAssistantCommands::showDiff)
-                        ))
-//                .then(LiteralArgumentBuilder.literal("deadlock_integrated_server")
-//                        .then(LiteralArgumentBuilder.literal("start")
+                        ));
+//        root.then(Commands.literal("deadlock_integrated_server")
+//                        .then(Commands.literal("start")
 //                                .executes(CrashAssistantCommands::deadlockIntegratedServer))
-//                        .then(LiteralArgumentBuilder.literal("release")
-//                                .executes(CrashAssistantCommands::releaseIntegratedServer)))
-                .then(LiteralArgumentBuilder.literal("crash")
-                        .requires(c -> CrashAssistantConfig.getBoolean("crash_command.enabled"))
-                        .then(RequiredArgumentBuilder.argument("to_crash", StringArgumentType.string())
-                                .suggests(new CrashCommandsSuggestionProvider<>())
-                                .executes(CrashAssistantCommands::crash)
-                                .then(getCrashArg(1)
-                                        .then(getCrashArg(2)
-                                                .then(getCrashArg(3))))));
+//                        .then(Commands.literal("release")
+//                                .executes(CrashAssistantCommands::releaseIntegratedServer)));
+        if (CrashAssistantConfig.getBoolean("crash_command.enabled")) {
+            root.then(Commands.literal("crash")
+                    .then(Commands.argument("to_crash", StringArgument.string())
+                            .suggests(new SuggestLiteralString(List.copyOf(supportedCrashCommands.keySet())).toBrigadier())
+                            .executes(CrashAssistantCommands::crash)
+                            .then(getCrashArg(1, flagSuggestions)
+                                    .then(getCrashArg(2, flagSuggestions)
+                                            .then(getCrashArg(3, flagSuggestions))))));
+        }
+        return root;
     }
 
     public static Component getModConfigComponent() {
@@ -171,6 +185,7 @@ public class CrashAssistantCommands {
     }
 
     public static int crash(CommandContext<?> context) {
+        if (!CrashAssistantConfig.getBoolean("crash_command.enabled")) return 0;
         LanguageProvider.updateLang();
         MutableComponent msg = Component.empty();
         String toCrash = "null";
@@ -268,30 +283,35 @@ public class CrashAssistantCommands {
         return args;
     }
 
-    public static ArgumentBuilder getCrashArg(int i) {
-        return RequiredArgumentBuilder.argument("arg" + i, StringArgumentType.string())
-                .suggests(new CrashArgsSuggestionProvider<>())
+    private static RequiredArgumentBuilder<CommandSourceStack, String> getCrashArg(int i, SuggestionProvider<CommandSourceStack> suggestions) {
+        return Commands.argument("arg" + i, StringArgument.string())
+                .suggests(suggestions)
                 .executes(CrashAssistantCommands::crash);
     }
 
-    public static class CrashArgsSuggestionProvider<S> implements SuggestionProvider<S> {
+    private enum CrashArgsSuggestions implements SerializableCustomSuggestion {
+        INSTANCE;
+
+        private static final Type<CrashArgsSuggestions> TYPE = SerializableCustomSuggestion.singletonType(INSTANCE);
+
+        // The client handles completions locally. Use vanilla literals when describing its tree.
         @Override
-        public CompletableFuture<Suggestions> getSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+        public SerializableCustomSuggestion serializable() {
+            return new SuggestLiteralString(List.copyOf(supportedCrashArgs));
+        }
+
+        @Override
+        public Type<CrashArgsSuggestions> type() {
+            return TYPE;
+        }
+
+        @Override
+        public CompletableFuture<Suggestions> generate(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
             List<String> existingArgs = parseCrashArgs(context);
             for (String e : supportedCrashArgs) {
                 if (existingArgs.contains(e)) continue;
                 if (Objects.equals(e, "--GCBeforeHeapDump") && !existingArgs.contains("--withHeapDump")) continue;
                 builder.suggest(e);
-            }
-            return builder.buildFuture();
-        }
-    }
-
-    public static class CrashCommandsSuggestionProvider<S> implements SuggestionProvider<S> {
-        @Override
-        public CompletableFuture<Suggestions> getSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
-            for (String crashCommand : supportedCrashCommands.keySet()) {
-                builder.suggest(crashCommand);
             }
             return builder.buildFuture();
         }

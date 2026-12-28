@@ -28,7 +28,7 @@ public class PiracyWarning extends JDialog {
         JPanel textPanel = new JPanel(new BorderLayout());
         textPanel.setBorder(
                 BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(Color.LIGHT_GRAY, 1),
+                        BorderFactory.createLineBorder(GuiThemeColors.neutralBorder(), 1),
                         BorderFactory.createEmptyBorder(10, 10, 10, 10)
                 )
         );
@@ -41,14 +41,15 @@ public class PiracyWarning extends JDialog {
         });
 
         JButton okButton = new JButton(LanguageProvider.get("gui.ok"));
+        GuiStyle.styleNeutralButton(okButton, 13, null);
+        GuiStyle.setCompactButtonSize(okButton, 80, 28);
         okButton.addActionListener(e -> dispose());
 
-        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 5));
-        bottomPanel.add(dontShowAgainCheck);
-        bottomPanel.add(okButton);
+        JPanel bottomPanel = GuiStyle.createDialogBottomRow(
+                dontShowAgainCheck, okButton, editorPane.getPreferredSize().width);
 
-        JPanel mainPanel = new JPanel(new BorderLayout(10, 5));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JPanel mainPanel = new JPanel(new BorderLayout(0, 12));
+        mainPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
         mainPanel.add(textPanel, BorderLayout.CENTER);
         mainPanel.add(bottomPanel, BorderLayout.SOUTH);
 
@@ -68,6 +69,7 @@ public class PiracyWarning extends JDialog {
             final int[] secondsLeft = {delay};
             final int initialDelay = delay;
             okButton.setText(LanguageProvider.get("gui.ok") + " (" + secondsLeft[0] + ")");
+            GuiStyle.setCompactButtonSize(okButton, 80, 28);
             Timer timer = new Timer(1000, null);
             timer.addActionListener(e -> {
                 secondsLeft[0]--;
@@ -77,17 +79,20 @@ public class PiracyWarning extends JDialog {
                 }
                 if (secondsLeft[0] <= 0) {
                     okButton.setText(LanguageProvider.get("gui.ok"));
+                    GuiStyle.setCompactButtonSize(okButton, 80, 28);
                     okButton.setEnabled(true);
                     dontShowAgainCheck.setEnabled(true);
                     setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
                     timer.stop();
                 } else {
                     okButton.setText(LanguageProvider.get("gui.ok") + " (" + secondsLeft[0] + ")");
+                    GuiStyle.setCompactButtonSize(okButton, 80, 28);
                 }
             });
             timer.start();
         } else {
             okButton.setText(LanguageProvider.get("gui.ok"));
+            GuiStyle.setCompactButtonSize(okButton, 80, 28);
             okButton.setEnabled(true);
         }
     }

@@ -13,6 +13,7 @@ import dev.kostromdan.mods.crash_assistant.app.gui.analysis.dependencies.JdepsDe
 import dev.kostromdan.mods.crash_assistant.app.gui.analysis.ConnectorModDetectorGUI;
 import dev.kostromdan.mods.crash_assistant.app.gui.analysis.MCreatorModDetectorGUI;
 import dev.kostromdan.mods.crash_assistant.app.gui.modlist.ModListDiffDialog;
+import dev.kostromdan.mods.crash_assistant.app.gui.modlist.history.ModListHistoryDialog;
 import dev.kostromdan.mods.crash_assistant.app.gui.scripts_ide.ScriptsIDE;
 import dev.kostromdan.mods.crash_assistant.app.logs_analyser.*;
 import dev.kostromdan.mods.crash_assistant.app.logs_analyser.crash_reasons.log.DuplicatedCrashAssistantMod;
@@ -61,9 +62,22 @@ public class CrashAssistantGUI {
     public static FileListPanel fileListPanel = null;
     private static ControlPanel controlPanel;
     private static JPanel labelPanel;
-    private static JEditorPane commentPane;
     private static JScrollPane fileListScrollPane;
+    private static JPanel primaryLogRow;
+    private static JButton primaryLogButton;
+    private static Log primaryLog;
+    private static JPanel logsToggleRow;
+    private static JButton logsToggleButton;
+    private static JComponent diagnosticsSeparator;
+    private static JComponent logsSectionPanel;
+    private static JLabel logsSectionLabel;
+    private static boolean logsExpanded = false;
     private static boolean simpleModeActive;
+    private static final int WINDOW_WIDTH = 640;
+    private static final int MAX_WINDOW_WIDTH = 700;
+    private static final int MAX_WINDOW_HEIGHT = 700;
+    private static final int MIN_WINDOW_HEIGHT = 200;
+    private static final int GUTTER = 16;
     private static boolean simpleModeWasDisabled = false;
     private static boolean hideModListInSimpleMode;
     private static volatile boolean initialLogAnalysisFinished = false;
@@ -125,11 +139,13 @@ public class CrashAssistantGUI {
 
     private static class OriginalState {
         final Color originalBackground;
+        final Color originalForeground;
         final Object originalStyle;
         volatile int generation = 0;
 
         OriginalState(JComponent component) {
             this.originalBackground = component.getBackground();
+            this.originalForeground = component.getForeground();
             this.originalStyle = component.getClientProperty("FlatLaf.style");
         }
     }
@@ -320,7 +336,7 @@ public class CrashAssistantGUI {
             }
         });
 
-        frame.setSize(500, 400);
+        frame.setSize(WINDOW_WIDTH, 400);
         frame.setLayout(new BorderLayout());
 
         setUpIcon(frame);
@@ -336,36 +352,54 @@ public class CrashAssistantGUI {
         BufferedImage logoImage = isGif ? null : loadModpackLogo(logoPath);             // static images (PNG/JPG/etc.)
         ImageIcon animatedLogoIcon = isGif ? loadAnimatedGifIcon(logoPath) : null;      // animated GIFs
 
-        boolean showScreenshotNotice = CrashAssistantConfig.getBoolean("gui_customisation.show_dont_send_screenshot_of_gui_notice");
-
         // --- Component Creation ---
         String titleText = getTitleCrashedText(false);
         JLabel titleLabel = new JLabel(titleText, SwingConstants.LEFT);
         titleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        titleLabel.setFont(titleLabel.getFont().deriveFont(16f));
+        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.PLAIN, 17f));
+        titleLabel.setForeground(GuiThemeColors.accentText());
 
-        String commentText = updateCommentText();
-
-        String screenshotNoticeText = LanguageProvider.get("gui.comment_under_title_screenshot_notice");
-        Color textColor = ControlPanel.deserializeColor(CrashAssistantConfig.get("gui_customisation.screenshot_of_gui_notice_text_color"), Color.RED);
-        String hexColor = String.format("#%02x%02x%02x", textColor.getRed(), textColor.getGreen(), textColor.getBlue());
-        String screenshotHtml = "<span style='color:" + hexColor + ";'><b>" + screenshotNoticeText + "</b></span>";
-        JEditorPane screenshotNoticePane = getEditorPaneNoMargins(screenshotHtml, false);
-        if (showScreenshotNotice && CrashAssistantConfig.getBoolean("gui_customisation.screenshot_of_gui_notice_animated_border")) {
-            Color borderColor = ControlPanel.deserializeColor(CrashAssistantConfig.get("gui_customisation.screenshot_of_gui_notice_animated_border_color"), Color.RED);
-            screenshotNoticePane.setBorder(new AnimatedBorder(screenshotNoticePane, borderColor, false));
+        String subtitleKey = CrashAssistantApp.crashed_with_report
+                ? "gui.subtitle"
+                : "gui.subtitle.no_crash_report";
+        String subtitleText = LanguageProvider.get(subtitleKey);
+        if (subtitleText == null) {
+            subtitleText = LanguageProvider.get("gui.subtitle");
         }
+        boolean hasLogo = logoImage != null || animatedLogoIcon != null;
+        int subtitleWidth = hasLogo ? 440 : 588;
+        Color subtitleColor = GuiThemeColors.foreground();
+        JTextArea subtitlePane = new JTextArea(subtitleText == null ? "" : subtitleText);
+        subtitlePane.setEditable(false);
+        subtitlePane.setFocusable(false);
+        subtitlePane.setLineWrap(true);
+        subtitlePane.setWrapStyleWord(true);
+        subtitlePane.setOpaque(false);
+        subtitlePane.setBorder(BorderFactory.createEmptyBorder());
+        subtitlePane.setMargin(new Insets(0, 0, 0, 0));
+        Font subtitleFont = UIManager.getFont("Label.font");
+        subtitlePane.setFont(subtitleFont != null
+                ? subtitleFont.deriveFont(Font.PLAIN, 13f)
+                : new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        subtitlePane.setForeground(subtitleColor);
+        subtitlePane.setAlignmentX(Component.LEFT_ALIGNMENT);
+        subtitlePane.setSize(new Dimension(subtitleWidth, Short.MAX_VALUE));
+        Dimension subtitlePreferred = subtitlePane.getPreferredSize();
+        subtitlePane.setPreferredSize(new Dimension(subtitleWidth, subtitlePreferred.height));
+        subtitlePane.setMaximumSize(new Dimension(subtitleWidth, subtitlePreferred.height));
 
         // --- Panel Construction ---
         labelPanel = new JPanel(new BorderLayout()); // Main container for the top section
-        labelPanel.setBorder(BorderFactory.createEmptyBorder(2, 5, 3, 5));
+        labelPanel.setBorder(BorderFactory.createEmptyBorder(14, GUTTER, 14, GUTTER));
 
         JPanel mainTextPanel = new JPanel();
         mainTextPanel.setLayout(new BoxLayout(mainTextPanel, BoxLayout.Y_AXIS));
         mainTextPanel.setOpaque(false);
+        mainTextPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         mainTextPanel.add(titleLabel);
-        if (!commentText.isEmpty()) {
-            mainTextPanel.add(commentPane);
+        if (subtitleText != null && !subtitleText.isEmpty()) {
+            mainTextPanel.add(Box.createVerticalStrut(10));
+            mainTextPanel.add(subtitlePane);
         }
 
         JLabel modpackLogoLabel = new JLabel();
@@ -376,10 +410,6 @@ public class CrashAssistantGUI {
             JPanel contentPanel = new JPanel();
             contentPanel.setLayout(new BoxLayout(contentPanel, BoxLayout.Y_AXIS));
             contentPanel.add(mainTextPanel);
-            if (showScreenshotNotice) {
-                contentPanel.add(Box.createVerticalStrut(3));
-                contentPanel.add(screenshotNoticePane);
-            }
             labelPanel.add(contentPanel, BorderLayout.CENTER);
         } else {
             if (largeLogoMode) {
@@ -388,16 +418,12 @@ public class CrashAssistantGUI {
                 leftColumn.setOpaque(false);
                 leftColumn.setLayout(new BoxLayout(leftColumn, BoxLayout.Y_AXIS));
                 leftColumn.add(mainTextPanel);
-                if (showScreenshotNotice) {
-                    leftColumn.add(Box.createVerticalStrut(3));
-                    leftColumn.add(screenshotNoticePane);
-                }
                 labelPanel.add(leftColumn, BorderLayout.CENTER);
 
                 // Determine height for the logo to match the text block
                 int textHeight = leftColumn.getPreferredSize().height;
 
-                int maxW = 500;
+                int maxW = 160;
                 int maxH = (modpackLogoHeightLimit != -1) ? Math.min(modpackLogoHeightLimit, textHeight) : textHeight;
 
                 if (animatedLogoIcon != null) {
@@ -429,7 +455,7 @@ public class CrashAssistantGUI {
                 topRowPanel.add(mainTextPanel, BorderLayout.CENTER);
 
                 int textHeight = mainTextPanel.getPreferredSize().height;
-                int maxW = 500;
+                int maxW = 160;
                 int maxH = (modpackLogoHeightLimit != -1) ? Math.min(modpackLogoHeightLimit, textHeight - 3) : (textHeight - 3);
 
                 if (animatedLogoIcon != null) {
@@ -460,11 +486,6 @@ public class CrashAssistantGUI {
                 gbc.anchor = GridBagConstraints.WEST;
                 contentPanel.add(topRowPanel, gbc);
 
-                if (showScreenshotNotice) {
-                    gbc.gridy = 1;
-                    gbc.insets = new Insets(2, 0, 0, 0);
-                    contentPanel.add(screenshotNoticePane, gbc);
-                }
                 labelPanel.add(contentPanel, BorderLayout.CENTER);
             }
         }
@@ -477,19 +498,81 @@ public class CrashAssistantGUI {
         boolean alwaysShowLogs = isAlwaysShowLogsEnabled();
         hideModListInSimpleMode = CrashAssistantConfig.getBoolean("simple_mode.hide_modlist_section");
 
+        logsExpanded = alwaysShowLogs || (preventForModpackCreators && isModpackCreator);
         fileListPanel = new FileListPanel();
         fileListScrollPane = fileListPanel.getScrollPane();
-        frame.add(fileListScrollPane, BorderLayout.CENTER);
+        fileListScrollPane.setVisible(false);
 
         simpleModeActive = simpleModeAllowed && !alwaysShowLogs && !simpleModeWasDisabled;
         controlPanel = new ControlPanel(fileListPanel, simpleModeActive, CrashAssistantGUI::handleShowLogsButtonClick);
+
+        primaryLogRow = new JPanel(new BorderLayout());
+        primaryLogRow.setOpaque(false);
+        primaryLogRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        primaryLogRow.setBorder(BorderFactory.createEmptyBorder(0, GUTTER, 12, GUTTER));
+        primaryLogButton = new JButton();
+        primaryLogButton.setFont(primaryLogButton.getFont().deriveFont(Font.PLAIN, 13f));
+        primaryLogButton.setIcon(GuiIcons.document());
+        primaryLogButton.setIconTextGap(8);
+        primaryLogButton.setMargin(new Insets(4, 12, 4, 12));
+        primaryLogButton.setHorizontalAlignment(SwingConstants.LEFT);
+        primaryLogButton.addActionListener(e -> openPrimaryLog());
+        primaryLogRow.add(primaryLogButton, BorderLayout.WEST);
+
+        JPanel topDiagnosticsPanel = new JPanel();
+        topDiagnosticsPanel.setOpaque(false);
+        topDiagnosticsPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        topDiagnosticsPanel.setLayout(new BoxLayout(topDiagnosticsPanel, BoxLayout.Y_AXIS));
+        topDiagnosticsPanel.add(primaryLogRow);
+        JPanel modListPanel = controlPanel.getModListPanel();
+        if (modListPanel != null) {
+            modListPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            topDiagnosticsPanel.add(modListPanel);
+        }
+        diagnosticsSeparator = createDiagnosticsSeparator();
+        topDiagnosticsPanel.add(diagnosticsSeparator);
+
+        logsToggleRow = new JPanel(new BorderLayout());
+        logsToggleRow.setOpaque(false);
+        logsToggleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        logsToggleRow.setBorder(BorderFactory.createEmptyBorder(0, GUTTER, 0, GUTTER));
+        logsToggleButton = new JButton();
+        logsToggleButton.setFont(logsToggleButton.getFont().deriveFont(Font.BOLD, 13f));
+        GuiStyle.styleLinkButton(logsToggleButton, GuiThemeColors.accentText(), true);
+        logsToggleButton.addActionListener(e -> toggleLogsExpanded());
+        logsToggleRow.add(logsToggleButton, BorderLayout.WEST);
+        topDiagnosticsPanel.add(logsToggleRow);
+
+        logsSectionLabel = new JLabel(LanguageProvider.get("gui.file_list_label"));
+        logsSectionLabel.setFont(logsSectionLabel.getFont().deriveFont(Font.PLAIN, 12f));
+        logsSectionLabel.setForeground(GuiThemeColors.foreground());
+        logsSectionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel logsLabelRow = new JPanel(new BorderLayout());
+        logsLabelRow.setOpaque(false);
+        logsLabelRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+        logsLabelRow.add(logsSectionLabel, BorderLayout.WEST);
+
+        JPanel logsWrapper = new JPanel(new BorderLayout());
+        logsWrapper.setOpaque(false);
+        logsWrapper.setBorder(BorderFactory.createEmptyBorder(10, GUTTER, 12, GUTTER));
+        logsWrapper.add(logsLabelRow, BorderLayout.NORTH);
+        logsWrapper.add(fileListScrollPane, BorderLayout.CENTER);
+        logsWrapper.setVisible(false);
+        logsSectionPanel = logsWrapper;
+
+        JPanel centerPanel = new JPanel(new BorderLayout());
+        centerPanel.add(topDiagnosticsPanel, BorderLayout.NORTH);
+        centerPanel.add(logsSectionPanel, BorderLayout.CENTER);
+        frame.add(centerPanel, BorderLayout.CENTER);
         frame.add(controlPanel.getPanel(), BorderLayout.SOUTH);
-        updateSimpleModeVisibility();
 
         for (Log log : LogsList.getLogsSnapshot()) {
             fileListPanel.addLog(log);
         }
         DragAndDrop.enableDragAndDrop(fileListPanel.getScrollPane(), fileListPanel.fileListPanelFilesDragAndDrop);
+
+        updatePrimaryLogRow();
+        updateSimpleModeVisibility();
 
         resize();
 
@@ -530,29 +613,233 @@ public class CrashAssistantGUI {
             put("$LANG.gui.upload_all_comment$", null);
             put("$LANG.gui.dragging_and_dropping$", null);
         }};
-        String formulationType = CrashAssistantConfig.get("general.formulation_type");
-        String suffix = formulationType.equalsIgnoreCase("GITHUB") ? ".github" : "";
-        boolean isPiracy = UUIDUtils.status == UUIDCheckStatus.PIRACY_OR_OFFLINE && (PlatformHelp.isLinkDefault() || CrashAssistantConfig.getBoolean("piracy.enabled"));
-        if (isPiracy) {
-            suffix = ".piracy";
-        }
+        String suffix = getSupportFormulationSuffix();
+        boolean isPiracy = UUIDUtils.status == UUIDCheckStatus.PIRACY_OR_OFFLINE
+                && (PlatformHelp.isLinkDefault() || CrashAssistantConfig.getBoolean("piracy.enabled"));
 
         String firstLinesOfComment = PlatformHelp.isLinkDefault() || isPiracy ?
                 LanguageProvider.get("gui.comment_under_title_cant_resolve" + suffix, hrefOptions) :
                 LanguageProvider.get("gui.comment_under_title_pls_report" + suffix, hrefOptions);
 
         String commentText = "<div style='margin-left: 5px;'>" + firstLinesOfComment + "\n" + LanguageProvider.get("gui.comment_under_title" + suffix, hrefOptions) + "</div>";
-        SwingEDT.runAndWait(() -> {
-            JEditorPane pane = getEditorPaneNoMargins(commentText, false);
-            if (commentPane == null) {
-                commentPane = pane;
-            } else {
-                commentPane.setText(pane.getText());
-                commentPane.revalidate();
-                commentPane.repaint();
+        if (controlPanel != null) {
+            controlPanel.updateSupportPasteInstruction();
+        }
+        return commentText;
+    }
+
+    public static String getSupportFormulationSuffix() {
+        String formulationType = CrashAssistantConfig.get("general.formulation_type");
+        String suffix = formulationType.equalsIgnoreCase("GITHUB") ? ".github" : "";
+        boolean isPiracy = UUIDUtils.status == UUIDCheckStatus.PIRACY_OR_OFFLINE
+                && (PlatformHelp.isLinkDefault() || CrashAssistantConfig.getBoolean("piracy.enabled"));
+        if (isPiracy) {
+            suffix = ".piracy";
+        }
+        return suffix;
+    }
+
+    private static JComponent createDiagnosticsSeparator() {
+        JPanel line = new JPanel();
+        line.setOpaque(true);
+        line.setBackground(GuiThemeColors.neutralBorder());
+        line.setPreferredSize(new Dimension(0, 1));
+        line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setOpaque(false);
+        wrapper.setBorder(BorderFactory.createEmptyBorder(0, GUTTER, 10, GUTTER));
+        wrapper.add(line, BorderLayout.CENTER);
+        wrapper.setMaximumSize(new Dimension(Integer.MAX_VALUE, wrapper.getPreferredSize().height));
+        wrapper.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return wrapper;
+    }
+
+    private static void toggleLogsExpanded() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingEDT.runAndWait(CrashAssistantGUI::toggleLogsExpanded);
+            return;
+        }
+        logsExpanded = !logsExpanded;
+        updateLogsSectionVisibility();
+        resize();
+    }
+
+    private static void openPrimaryLog() {
+        ControlPanel.stopMovingToTop = true;
+        Log log = primaryLog;
+        if (log == null) {
+            return;
+        }
+        try {
+            Desktop.getDesktop().open(log.getFile());
+        } catch (IOException e) {
+            CrashAssistantApp.LOGGER.error("Failed to open primary log: ", e);
+        }
+    }
+
+    private static Log findPrimaryLog() {
+        List<Log> logs = LogsList.getLogsSnapshot();
+        List<Log> crashReports = new ArrayList<>();
+        List<Log> normalLogs = new ArrayList<>();
+        for (Log log : logs) {
+            if (log.getType() == LogType.CRASH_REPORT) {
+                crashReports.add(log);
+            } else if (log.getType() == LogType.LOG) {
+                normalLogs.add(log);
+            }
+        }
+        if (!crashReports.isEmpty()) {
+            return newestLog(crashReports);
+        }
+        if (normalLogs.isEmpty()) {
+            return null;
+        }
+
+        String customPath = CrashAssistantApp.getCustomLatestLogPath();
+        if (customPath != null && !customPath.trim().isEmpty()) {
+            try {
+                Path normalizedCustom = Paths.get(customPath).toAbsolutePath().normalize();
+                for (Log log : normalLogs) {
+                    if (log.getPath().toAbsolutePath().normalize().equals(normalizedCustom)) {
+                        return log;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        List<Log> latestNamed = new ArrayList<>();
+        for (Log log : normalLogs) {
+            if ("latest.log".equalsIgnoreCase(log.getFileName())) {
+                latestNamed.add(log);
+            }
+        }
+        if (!latestNamed.isEmpty()) {
+            return newestLog(latestNamed);
+        }
+        // Do not fall back to arbitrary LOG files such as output-client.log/output-server.log.
+        return null;
+    }
+
+    private static Log newestLog(List<Log> candidates) {
+        return Collections.min(candidates, new Comparator<Log>() {
+            @Override
+            public int compare(Log first, Log second) {
+                long firstModified = first.getFile().lastModified();
+                long secondModified = second.getFile().lastModified();
+                int modifiedCompare = Long.compare(secondModified, firstModified);
+                if (modifiedCompare != 0) {
+                    return modifiedCompare;
+                }
+                return first.getFileName().compareTo(second.getFileName());
             }
         });
-        return commentText;
+    }
+
+    private static void updatePrimaryLogRow() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingEDT.runAndWait(CrashAssistantGUI::updatePrimaryLogRow);
+            return;
+        }
+        if (primaryLogRow == null || primaryLogButton == null) return;
+
+        primaryLog = findPrimaryLog();
+        boolean visible = primaryLog != null && !simpleModeActive;
+        boolean contentChanged = false;
+        if (primaryLog != null) {
+            String label = LanguageProvider.get("gui.open_primary_log_button");
+            if (label == null) {
+                label = "Open $FILE$";
+            }
+            String fullLabel = label.replace("$FILE$", primaryLog.getFileName());
+            FontMetrics metrics = primaryLogButton.getFontMetrics(primaryLogButton.getFont());
+            String displayLabel = ellipsizeText(fullLabel, metrics, 446);
+            String tooltip = primaryLog.getPath().toString();
+            if (!displayLabel.equals(primaryLogButton.getText())) {
+                primaryLogButton.setText(displayLabel);
+                contentChanged = true;
+            }
+            if (!tooltip.equals(primaryLogButton.getToolTipText())) {
+                primaryLogButton.setToolTipText(tooltip);
+            }
+        }
+        if (contentChanged && primaryLog != null) {
+            primaryLogButton.setPreferredSize(null);
+            Dimension natural = primaryLogButton.getPreferredSize();
+            Dimension buttonSize = new Dimension(Math.min(Math.max(natural.width, 120), 500), 28);
+            primaryLogButton.setPreferredSize(buttonSize);
+            primaryLogButton.setMinimumSize(buttonSize);
+        }
+        if (primaryLogRow.isVisible() != visible) {
+            primaryLogRow.setVisible(visible);
+            if (primaryLogRow.getParent() != null) {
+                primaryLogRow.getParent().revalidate();
+                primaryLogRow.getParent().repaint();
+            }
+        } else if (contentChanged) {
+            primaryLogRow.revalidate();
+            primaryLogRow.repaint();
+        }
+    }
+
+    private static String ellipsizeText(String text, FontMetrics metrics, int maxWidth) {
+        if (text == null || metrics == null || metrics.stringWidth(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = "...";
+        int ellipsisWidth = metrics.stringWidth(ellipsis);
+        int end = text.length();
+        while (end > 0 && metrics.stringWidth(text.substring(0, end)) + ellipsisWidth > maxWidth) {
+            end--;
+        }
+        return text.substring(0, end) + ellipsis;
+    }
+
+    private static void updateLogsSectionVisibility() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingEDT.runAndWait(CrashAssistantGUI::updateLogsSectionVisibility);
+            return;
+        }
+        boolean diagnosticsVisible = !simpleModeActive;
+        if (diagnosticsSeparator != null) {
+            diagnosticsSeparator.setVisible(diagnosticsVisible);
+        }
+        if (logsToggleRow != null) {
+            logsToggleRow.setVisible(diagnosticsVisible);
+        }
+        if (logsToggleButton != null) {
+            String label = LanguageProvider.get("gui.view_all_log_files");
+            logsToggleButton.setIcon(GuiIcons.triangle(logsExpanded));
+            logsToggleButton.setText(label);
+            javax.accessibility.AccessibleContext accessible = logsToggleButton.getAccessibleContext();
+            if (accessible != null) {
+                accessible.setAccessibleName(label);
+                String descriptionKey = logsExpanded
+                        ? "gui.view_all_log_files.accessible_expanded"
+                        : "gui.view_all_log_files.accessible_collapsed";
+                String description = LanguageProvider.get(descriptionKey);
+                if (description != null) {
+                    accessible.setAccessibleDescription(description);
+                }
+            }
+            logsToggleButton.setPreferredSize(null);
+            Dimension preferred = logsToggleButton.getPreferredSize();
+            logsToggleButton.setPreferredSize(new Dimension(preferred.width, 24));
+        }
+        boolean logsVisible = diagnosticsVisible && logsExpanded;
+        if (logsSectionPanel != null && logsSectionPanel.isVisible() != logsVisible) {
+            logsSectionPanel.setVisible(logsVisible);
+            if (logsSectionPanel.getParent() != null) {
+                logsSectionPanel.getParent().revalidate();
+                logsSectionPanel.getParent().repaint();
+            }
+        }
+        if (logsSectionLabel != null) {
+            logsSectionLabel.setVisible(logsVisible);
+        }
+        if (fileListScrollPane != null) {
+            fileListScrollPane.setVisible(logsVisible);
+        }
     }
 
     private static void addFileMenu() {
@@ -627,6 +914,17 @@ public class CrashAssistantGUI {
             }
         });
         fileMenu.add(openConfigItem);
+
+        // Open mod list history (unobtrusive secondary entry point)
+        if (CrashAssistantConfig.getBoolean("modpack_modlist.enabled")) {
+            JMenuItem showModListHistoryItem = new JMenuItem(
+                    LanguageProvider.get("gui.show_modlist_history_button"));
+            showModListHistoryItem.addActionListener(e -> {
+                ControlPanel.stopMovingToTop = true;
+                ModListHistoryDialog.showDialog(frame);
+            });
+            fileMenu.add(showModListHistoryItem);
+        }
 
         // Open Scripts IDE
         if (CrashAssistantConfig.getBoolean("scripts.enabled") && CrashAssistantConfig.getBoolean("scripts.ide_enabled") && (PlatformHelp.isLinkDefault() || ModListDiff.isModpackCreator())) {
@@ -736,13 +1034,18 @@ public class CrashAssistantGUI {
     }
 
     private static void updateSimpleModeVisibility() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingEDT.runAndWait(CrashAssistantGUI::updateSimpleModeVisibility);
+            return;
+        }
         if (fileListScrollPane == null) return;
-        fileListScrollPane.setVisible(!simpleModeActive);
         if (controlPanel != null) {
             controlPanel.setSimpleModeButtonVisible(simpleModeActive);
             boolean showModList = controlPanel.wasModListInitiallyVisible() && (!simpleModeActive || !hideModListInSimpleMode);
             controlPanel.setModListSectionVisible(showModList);
         }
+        updatePrimaryLogRow();
+        updateLogsSectionVisibility();
         resize();
     }
 
@@ -751,8 +1054,12 @@ public class CrashAssistantGUI {
             SwingEDT.runAndWait(CrashAssistantGUI::showLogsAndDisableSimpleMode);
             return;
         }
+        boolean wasSimpleMode = simpleModeActive;
         simpleModeActive = false;
         simpleModeWasDisabled = true;
+        if (wasSimpleMode) {
+            logsExpanded = true;
+        }
         updateSimpleModeVisibility();
     }
 
@@ -907,9 +1214,16 @@ public class CrashAssistantGUI {
         int old = fileListPanel.getScrollPane().getVerticalScrollBarPolicy();
         fileListPanel.getScrollPane().setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
         frame.pack();
-        frame.setSize(frame.getPreferredSize().width, Math.min(frame.getPreferredSize().height, 700));
-        frame.setMinimumSize(new Dimension(frame.getSize().width, frame.getSize().height));
+        Dimension preferred = frame.getPreferredSize();
+        int width = Math.max(WINDOW_WIDTH, Math.min(preferred.width, MAX_WINDOW_WIDTH));
+        int height = Math.min(Math.max(preferred.height, MIN_WINDOW_HEIGHT), MAX_WINDOW_HEIGHT);
+        frame.setSize(width, height);
+        frame.setMinimumSize(new Dimension(WINDOW_WIDTH, MIN_WINDOW_HEIGHT));
+        if (controlPanel != null) {
+            controlPanel.refreshSupportWrappedWidths();
+        }
         fileListPanel.getScrollPane().setVerticalScrollBarPolicy(old);
+        frame.revalidate();
         frame.repaint();
     }
 
@@ -921,6 +1235,11 @@ public class CrashAssistantGUI {
         }
         return LanguageProvider.get("gui.logs_analyzer");
 
+    }
+
+    static int getAutoFixButtonFontSize() {
+        int configured = CrashAssistantConfig.getInteger("gui_customisation.auto_fix_button_font_size");
+        return Math.max(8, configured);
     }
 
     public static void showKnownCrashReasonsWarnings() {
@@ -1031,6 +1350,9 @@ public class CrashAssistantGUI {
                             LinkedHashMap<String, Consumer<JDialog>> autoFixButtons = crashReason.getAutoFixButtons();
 
                             JButton okButton = new JButton(LanguageProvider.get("gui.ok"));
+                            GuiStyle.styleNeutralButton(okButton, 13, null);
+                            GuiStyle.setCompactButtonSize(okButton, 80, 28);
+                            int footerAvailableWidth = messagePane.getPreferredSize().width;
                             String reasonClassName = crashReason.getClass().getSimpleName();
                             String configKey = "shown_reasons." + reasonClassName;
 
@@ -1052,43 +1374,36 @@ public class CrashAssistantGUI {
                             }
 
                             if (!autoFixButtons.isEmpty()) {
-                                JPanel autoFixPanel = new JPanel(new GridBagLayout());
-                                GridBagConstraints gbc = new GridBagConstraints();
-                                gbc.fill = GridBagConstraints.HORIZONTAL;
-                                gbc.weightx = 1.0;
-                                gbc.gridy = 0;
-
+                                JPanel autoFixPanel = new JPanel();
 
                                 List<JButton> buttons = new ArrayList<>();
                                 List<Consumer<JDialog>> actions = new ArrayList<>();
 
+                                int autoFixIndex = 0;
+                                int autoFixFontSize = getAutoFixButtonFontSize();
+                                Color autoFixCustomColor = ControlPanel.getConfiguredCustomColor("auto_fix");
                                 for (Map.Entry<String, Consumer<JDialog>> entry : autoFixButtons.entrySet()) {
                                     JButton autoFixButton = new JButton(entry.getKey());
-                                    autoFixButton.setFont(autoFixButton.getFont().deriveFont(Font.BOLD,
-                                            CrashAssistantConfig.getInteger("gui_customisation.auto_fix_button_font_size")));
-                                    autoFixButton.setForeground(
-                                            ControlPanel.deserializeColor(CrashAssistantConfig.get("gui_customisation.auto_fix_button_foreground_color"),
-                                                    autoFixButton.getForeground()));
-                                    gbc.insets = new Insets(0, 0, 5, 0);
-                                    autoFixPanel.add(autoFixButton, gbc);
-                                    gbc.gridy++;
+                                    if (autoFixIndex == 0) {
+                                        GuiStyle.stylePrimaryButton(autoFixButton, autoFixFontSize, autoFixCustomColor);
+                                    } else {
+                                        GuiStyle.styleNeutralButton(autoFixButton, autoFixFontSize, autoFixCustomColor);
+                                    }
+                                    GuiStyle.configureCompactActionButton(autoFixButton, 360);
+                                    autoFixIndex++;
                                     buttons.add(autoFixButton);
                                     actions.add(entry.getValue());
                                 }
+                                GuiStyle.layoutLeftAlignedUniformStack(autoFixPanel, buttons, 160, 360, 7);
 
-                                JPanel southContainer = new JPanel(new BorderLayout(0, 10));
-                                southContainer.add(autoFixPanel, BorderLayout.CENTER);
+                                JPanel southContainer = new JPanel(new BorderLayout(0, 12));
+                                southContainer.setOpaque(false);
+                                southContainer.add(autoFixPanel, BorderLayout.NORTH);
+                                southContainer.add(GuiStyle.createDialogBottomRow(
+                                        dontShowBoxRef, okButton, footerAvailableWidth), BorderLayout.SOUTH);
 
-                                JPanel bottomRow = new JPanel(new BorderLayout());
-                                if (dontShowBoxRef != null) {
-                                    bottomRow.add(dontShowBoxRef, BorderLayout.WEST);
-                                }
-                                JPanel okPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
-                                okPanel.add(okButton);
-                                bottomRow.add(okPanel, BorderLayout.CENTER);
-                                southContainer.add(bottomRow, BorderLayout.SOUTH);
-
-                                JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
+                                JPanel mainPanel = new JPanel(new BorderLayout(0, 12));
+                                mainPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
                                 mainPanel.add(messagePane, BorderLayout.CENTER);
                                 mainPanel.add(southContainer, BorderLayout.SOUTH);
 
@@ -1114,17 +1429,11 @@ public class CrashAssistantGUI {
                                     button.addActionListener(e -> action.accept(finalDialog));
                                 }
                             } else {
-                                JPanel panel = new JPanel(new BorderLayout(10, 10));
+                                JPanel panel = new JPanel(new BorderLayout(0, 12));
+                                panel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
                                 panel.add(messagePane, BorderLayout.CENTER);
-
-                                JPanel bottomRow = new JPanel(new BorderLayout());
-                                if (dontShowBoxRef != null) {
-                                    bottomRow.add(dontShowBoxRef, BorderLayout.WEST);
-                                }
-                                JPanel okPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
-                                okPanel.add(okButton);
-                                bottomRow.add(okPanel, BorderLayout.CENTER);
-                                panel.add(bottomRow, BorderLayout.SOUTH);
+                                panel.add(GuiStyle.createDialogBottomRow(
+                                        dontShowBoxRef, okButton, footerAvailableWidth), BorderLayout.SOUTH);
 
                                 JOptionPane optionPane = new JOptionPane(
                                         panel,
@@ -1157,6 +1466,7 @@ public class CrashAssistantGUI {
                                     final int[] secondsLeft = {delay};
                                     final int initialDelay = delay;
                                     okButton.setText(LanguageProvider.get("gui.ok") + " (" + secondsLeft[0] + ")");
+                                    GuiStyle.setCompactButtonSize(okButton, 80, 28);
                                     javax.swing.Timer timer = new javax.swing.Timer(1000, null);
                                     JCheckBox finalDontShowBox = dontShowBoxRef;
                                     JDialog finalDialog1 = dialog;
@@ -1168,12 +1478,14 @@ public class CrashAssistantGUI {
                                         }
                                         if (secondsLeft[0] <= 0) {
                                             okButton.setText(LanguageProvider.get("gui.ok"));
+                                            GuiStyle.setCompactButtonSize(okButton, 80, 28);
                                             okButton.setEnabled(true);
                                             if (finalDontShowBox != null) finalDontShowBox.setEnabled(true);
                                             finalDialog1.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
                                             timer.stop();
                                         } else {
                                             okButton.setText(LanguageProvider.get("gui.ok") + " (" + secondsLeft[0] + ")");
+                                            GuiStyle.setCompactButtonSize(okButton, 80, 28);
                                         }
                                     });
                                     timer.start();
@@ -1259,7 +1571,7 @@ public class CrashAssistantGUI {
                     JEditorPane textPane = CrashAssistantGUI.getEditorPane(finalMessage, false);
                     JPanel textPanel = new JPanel(new BorderLayout());
                     textPanel.setBorder(BorderFactory.createCompoundBorder(
-                            BorderFactory.createLineBorder(Color.LIGHT_GRAY, 1),
+                            BorderFactory.createLineBorder(GuiThemeColors.neutralBorder(), 1),
                             BorderFactory.createEmptyBorder(10, 10, 10, 10)
                     ));
                     textPanel.add(textPane, BorderLayout.CENTER);
@@ -1269,15 +1581,16 @@ public class CrashAssistantGUI {
                             dev.kostromdan.mods.crash_assistant.common_config.config.CrashAssistantLocalConfig.set("too_many_changes.dont_show_again", dontShowAgainCheck.isSelected())
                     );
 
-                    JButton okButton = new JButton("OK");
+                    JButton okButton = new JButton(LanguageProvider.get("gui.ok"));
+                    GuiStyle.styleNeutralButton(okButton, 13, null);
+                    GuiStyle.setCompactButtonSize(okButton, 80, 28);
                     okButton.addActionListener(e -> dialog.dispose());
 
-                    JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 5));
-                    bottomPanel.add(dontShowAgainCheck);
-                    bottomPanel.add(okButton);
+                    JPanel bottomPanel = GuiStyle.createDialogBottomRow(
+                            dontShowAgainCheck, okButton, textPane.getPreferredSize().width);
 
-                    JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
-                    mainPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+                    JPanel mainPanel = new JPanel(new BorderLayout(0, 12));
+                    mainPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
                     mainPanel.add(textPanel, BorderLayout.CENTER);
                     mainPanel.add(bottomPanel, BorderLayout.SOUTH);
 
@@ -1514,7 +1827,21 @@ public class CrashAssistantGUI {
         final int[] count = {0};
         long startTime = Instant.now().toEpochMilli();
 
-        final String highlightStyle = "disabledBackground: " + String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue());
+        final String highlightColorHex = String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue());
+        final Color highlightForeground = GuiThemeColors.contrastRatio(Color.WHITE, color)
+                >= GuiThemeColors.contrastRatio(Color.BLACK, color) ? Color.WHITE : Color.BLACK;
+        final String highlightForegroundHex = String.format("#%02x%02x%02x",
+                highlightForeground.getRed(), highlightForeground.getGreen(), highlightForeground.getBlue());
+        final String highlightStyle = "background: " + highlightColorHex
+                + "; disabledBackground: " + highlightColorHex
+                + "; focusedBackground: " + highlightColorHex
+                + "; hoverBackground: " + highlightColorHex
+                + "; pressedBackground: " + highlightColorHex
+                + "; foreground: " + highlightForegroundHex
+                + "; disabledText: " + highlightForegroundHex
+                + "; focusedForeground: " + highlightForegroundHex
+                + "; hoverForeground: " + highlightForegroundHex
+                + "; pressedForeground: " + highlightForegroundHex;
 
         timer.addActionListener(e -> {
             // If a newer animation has started for this button, this timer is obsolete.
@@ -1526,8 +1853,9 @@ public class CrashAssistantGUI {
             if (Instant.now().toEpochMilli() - startTime > time) {
                 timer.stop();
                 // This is the last timer for this button, so restore the true original state.
-                button.setBackground(state.originalBackground);
                 button.putClientProperty("FlatLaf.style", state.originalStyle);
+                button.setBackground(state.originalBackground);
+                button.setForeground(state.originalForeground);
                 button.repaint(); // Repaint needed for style change
                 highlightedComponents.remove(button);
                 return;
@@ -1536,9 +1864,16 @@ public class CrashAssistantGUI {
             // Blinking logic: toggle between the new highlight color and the original state.
             boolean isHighlightPhase = count[0] % 2 == 0;
 
-            // Always set both properties to cover all Look and Feels.
-            button.setBackground(isHighlightPhase ? color : state.originalBackground);
-            button.putClientProperty("FlatLaf.style", isHighlightPhase ? highlightStyle : state.originalStyle);
+            // Always set all properties to cover all Look and Feels, including disabled buttons.
+            if (isHighlightPhase) {
+                button.putClientProperty("FlatLaf.style", highlightStyle);
+                button.setBackground(color);
+                button.setForeground(highlightForeground);
+            } else {
+                button.putClientProperty("FlatLaf.style", state.originalStyle);
+                button.setBackground(state.originalBackground);
+                button.setForeground(state.originalForeground);
+            }
             button.repaint(); // Repaint is necessary for disabled buttons with FlatLaf
 
             count[0]++;
@@ -1748,6 +2083,7 @@ public class CrashAssistantGUI {
                 fileListPanel.addLog(log);
             }
         }
+        updatePrimaryLogRow();
         CrashAssistantGUI.resize();
     }
 

@@ -66,6 +66,19 @@ public class LanguageProvider {
         return languages.getOrDefault(currentLangName, languages.get("en_us")).get(key);
     }
 
+    /**
+     * Checks whether the currently selected language (including local overrides)
+     * defines the key itself, without falling back to en_us.
+     */
+    public static boolean hasKeyForCurrentLanguage(String key) {
+        Lang language = languages.getOrDefault(currentLangName, languages.get("en_us"));
+        return language != null && language.lang != null && language.lang.containsKey(key);
+    }
+
+    public static String getIfLocalized(String key) {
+        return hasKeyForCurrentLanguage(key) ? get(key) : null;
+    }
+
     public static String getMsgLang(String key) {
         if (msgLangName == null) {
             msgLangName = CrashAssistantConfig.get("generated_message.generated_msg_lang");

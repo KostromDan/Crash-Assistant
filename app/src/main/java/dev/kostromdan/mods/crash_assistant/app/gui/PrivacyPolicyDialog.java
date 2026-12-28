@@ -336,30 +336,28 @@ public class PrivacyPolicyDialog {
                         + LanguageProvider.get("gui.privacy.consent_reset_manage_question"), true, 520);
 
         JButton manageLogsButton = new JButton(LanguageProvider.get("gui.menu.privacy.manage_logs"));
-        manageLogsButton.setFont(manageLogsButton.getFont().deriveFont(Font.BOLD,
-                CrashAssistantConfig.getInteger("gui_customisation.auto_fix_button_font_size")));
-        manageLogsButton.setForeground(ControlPanel.deserializeColor(
-                CrashAssistantConfig.get("gui_customisation.auto_fix_button_foreground_color"),
-                manageLogsButton.getForeground()));
+        GuiStyle.stylePrimaryButton(manageLogsButton, CrashAssistantGUI.getAutoFixButtonFontSize(),
+                ControlPanel.getConfiguredCustomColor("auto_fix"));
+        GuiStyle.configureCompactActionButton(manageLogsButton, 360);
         manageLogsButton.addActionListener(e -> {
             dialog.dispose();
             new LogDeletionDialog(ownerFrame).setVisible(true);
         });
 
         JButton closeButton = new JButton(LanguageProvider.get("gui.close"));
+        GuiStyle.styleNeutralButton(closeButton, 13, null);
+        GuiStyle.setCompactButtonSize(closeButton, 80, 28);
         closeButton.addActionListener(e -> dialog.dispose());
 
-        JPanel actionPanel = new JPanel(new GridBagLayout());
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.weightx = 1.0;
-        actionPanel.add(manageLogsButton, gbc);
+        JPanel actionPanel = new JPanel();
+        GuiStyle.layoutLeftAlignedUniformStack(
+                actionPanel, java.util.Collections.singletonList(manageLogsButton), 160, 360, 7);
+        JPanel closeRow = GuiStyle.createDialogBottomRow(
+                null, closeButton, messagePane.getPreferredSize().width);
 
-        JPanel buttonPanel = new JPanel(new BorderLayout(0, 8));
-        buttonPanel.add(actionPanel, BorderLayout.CENTER);
-        JPanel closePanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-        closePanel.add(closeButton);
-        buttonPanel.add(closePanel, BorderLayout.SOUTH);
+        JPanel buttonPanel = new JPanel(new BorderLayout(0, 12));
+        buttonPanel.add(actionPanel, BorderLayout.NORTH);
+        buttonPanel.add(closeRow, BorderLayout.SOUTH);
 
         JPanel mainPanel = new JPanel(new BorderLayout(10, 14));
         mainPanel.setBorder(BorderFactory.createEmptyBorder(16, 18, 14, 18));

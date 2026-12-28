@@ -49,7 +49,7 @@ public class IntelChipBugWarning {
             CrashAssistantGUI.setUpIcon(dialog);
 
             JPanel mainPanel = new JPanel(new GridBagLayout());
-            mainPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+            mainPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
 
             GridBagConstraints gbc = new GridBagConstraints();
             gbc.insets = new Insets(3, 3, 3, 3);
@@ -89,7 +89,7 @@ public class IntelChipBugWarning {
             JScrollPane scrollPane = new JScrollPane(textPane);
             scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
             scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-            scrollPane.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+            scrollPane.setBorder(BorderFactory.createLineBorder(GuiThemeColors.neutralBorder()));
 
             gbc.gridx = colIndex;
             gbc.gridy = 0;
@@ -100,8 +100,10 @@ public class IntelChipBugWarning {
             gbc.anchor = GridBagConstraints.CENTER;
             mainPanel.add(scrollPane, gbc);
 
-            JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 5));
             JButton readMoreButton = new JButton(LanguageProvider.get("gui.intel_corrupted_read_more"));
+            GuiStyle.stylePrimaryButton(readMoreButton, CrashAssistantGUI.getAutoFixButtonFontSize(),
+                    ControlPanel.getConfiguredCustomColor("auto_fix"));
+            GuiStyle.configureCompactActionButton(readMoreButton, 360);
             readMoreButton.addActionListener(e -> {
                 try {
                     LinksHelper.browse(new URI(LinksProvider.INTEL_CHIP_BUG_FAQ.getLink()));
@@ -109,26 +111,32 @@ public class IntelChipBugWarning {
                     CrashAssistantApp.LOGGER.error("Error opening URL: ", ex);
                 }
             });
-            JButton okButton = new JButton("OK");
-            okButton.addActionListener(e -> dialog.dispose());
-            buttonPanel.add(readMoreButton);
-            buttonPanel.add(okButton);
+            JPanel actionPanel = new JPanel();
+            GuiStyle.layoutLeftAlignedUniformStack(
+                    actionPanel, java.util.Collections.singletonList(readMoreButton), 160, 360, 7);
 
-            JPanel bottomPanel = new JPanel(new BorderLayout());
-            bottomPanel.add(buttonPanel, BorderLayout.CENTER);
+            JButton okButton = new JButton(LanguageProvider.get("gui.ok"));
+            GuiStyle.styleNeutralButton(okButton, 13, null);
+            GuiStyle.setCompactButtonSize(okButton, 80, 28);
+            okButton.addActionListener(e -> dialog.dispose());
             JCheckBox dontShowAgainCheck = new JCheckBox(LanguageProvider.get("gui.intel_corrupted_dont_show_again"));
             dontShowAgainCheck.addActionListener(e ->
                     CrashAssistantLocalConfig.set("intel_corrupted.dont_show_again", dontShowAgainCheck.isSelected())
             );
-            bottomPanel.add(dontShowAgainCheck, BorderLayout.WEST);
+            JPanel bottomRow = GuiStyle.createDialogBottomRow(
+                    dontShowAgainCheck, okButton, textPane.getPreferredSize().width);
+
+            JPanel bottomPanel = new JPanel(new BorderLayout(0, 10));
+            bottomPanel.add(actionPanel, BorderLayout.NORTH);
+            bottomPanel.add(bottomRow, BorderLayout.SOUTH);
 
             gbc.gridx = colIndex;
             gbc.gridy = 1;
             gbc.gridheight = 1;
             gbc.weightx = 1.0;
             gbc.weighty = 0;
-            gbc.fill = GridBagConstraints.NONE;
-            gbc.anchor = GridBagConstraints.CENTER;
+            gbc.fill = GridBagConstraints.HORIZONTAL;
+            gbc.anchor = GridBagConstraints.WEST;
             mainPanel.add(bottomPanel, gbc);
 
             dialog.setContentPane(mainPanel);

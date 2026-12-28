@@ -150,11 +150,11 @@ public class CrashAssistantConfig {
 
         config.setComment("simple_mode", "A simplified GUI that hides the logs list until the user opts into Expert Mode.");
         addOption("simple_mode.enabled",
-                "If enabled, the GUI starts in simple mode with logs hidden and a single \"Show Logs (Expert Mode)\" button.\n" +
+                "If enabled, the GUI starts in simple mode with logs hidden and a quiet \"Show Logs (Expert Mode)\" link below the support steps.\n" +
                         "Disabled by default.",
                 false);
         addOption("simple_mode.prevent_for_modpack_creators",
-                "If true, modpack creators always see the Expert Mode with logs visible, even if simple mode is enabled.",
+                "If true, modpack creators always see the Expert Mode with logs expanded by default, even if simple mode is enabled.",
                 true);
         addOption("simple_mode.hide_modlist_section",
                 "If true, hides the mod list changes section while simple mode is active.",
@@ -432,42 +432,42 @@ public class CrashAssistantConfig {
         addOption("gui_customisation.disable_upload_all_button",
                 "Will hide Upload All Button from GUI.",
                 false);
-        addOption("gui_customisation.show_dont_send_screenshot_of_gui_notice",
-                "Append comment text with notice about sending screenshot of this gui tells nothing to modpack creators.",
-                true);
-        addOption("gui_customisation.screenshot_of_gui_notice_animated_border",
-                "Animate border to request user attention even more.",
-                true);
         addOption("gui_customisation.upload_all_button_font_size",
-                "You can make Upload All Button bigger/smaller to request user attention.\n" +
-                        "Default Swing font size is 12, Default for this button in crash assistant is 16.\n" +
-                        "Not recommended to set it more than 16, as it will affect the increase of GUI size because all text won't fit.",
-                16);
+                "You can make the Upload & Copy button bigger/smaller to request attention.\n" +
+                        "Default is 13 (neutral, matching the rest of the GUI).\n" +
+                        "Not recommended to set it much larger, as the support checklist lays out text within a fixed width.",
+                13);
         addOption("gui_customisation.request_help_button_font_size",
-                "Same as upload_all_button_font_size, but for Request Help button.",
-                16);
+                "Same as upload_all_button_font_size, but for the join/request help button.",
+                13);
         addOption("gui_customisation.simple_mode_button_font_size",
-                "Same as upload_all_button_font_size, but for the Simple Mode toggle button.",
-                16);
+                "Same as upload_all_button_font_size, but for the Show Logs (Expert Mode) link in simple mode.",
+                13);
         addOption("gui_customisation.upload_all_button_foreground_color",
-                "You can change Upload All Button color to request user attention.\n" +
-                        "format is \"R_G_B\", range is 0-255, for example \"255_0_0\" is red color. Use \"default\" to use default swing color.\n" +
-                        "Default for this button is \"0_178_0\" (dark green color).",
-                "0_178_0");
+                "You can change the Upload & Copy button text color.\n" +
+                        "Format is \"R_G_B\", range is 0-255, for example \"255_0_0\" is red color.\n" +
+                        "Default is \"default\" (recommended: neutral theme foreground).\n" +
+                        "Custom colors are automatically contrast-protected against the button background.",
+                "default");
         addOption("gui_customisation.request_help_button_foreground_color",
-                "Same as upload_all_button_foreground_color, but for Request Help button.\n" +
-                        "Default for this button is \"0_0_178\" (dark blue color).",
-                "0_0_178");
+                "Same as upload_all_button_foreground_color, but for the join/request help button.\n" +
+                        "Default is \"default\" (recommended: neutral theme foreground).",
+                "default");
         addOption("gui_customisation.simple_mode_button_foreground_color",
-                "Same as upload_all_button_foreground_color, but for the Simple Mode toggle button.",
-                "0_0_178");
+                "Same as upload_all_button_foreground_color, but for the Show Logs (Expert Mode) link in simple mode.\n" +
+                        "Default is \"default\" (recommended: theme accent color).",
+                "default");
         addOption("gui_customisation.auto_fix_button_font_size",
-                "Same as upload_all_button_font_size, but for Auto-Fix button (in integrated GPU warning).",
-                16);
+                "Font size for the primary Auto-Fix / guide action buttons in warning dialogs.\n" +
+                        "Default is 13 (neutral, matching the rest of the GUI).\n" +
+                        "Not recommended to set it much larger, as dialog buttons are kept compact.",
+                13);
         addOption("gui_customisation.auto_fix_button_foreground_color",
-                "Same as upload_all_button_foreground_color, but for Auto-Fix button (in integrated GPU warning).\n" +
-                        "Default for this button is \"0_178_0\" (dark green color).",
-                "0_178_0");
+                "Text color for the primary Auto-Fix / guide action buttons in warning dialogs.\n" +
+                        "Format is \"R_G_B\", range is 0-255, for example \"255_0_0\" is red color.\n" +
+                        "Default is \"default\" (recommended: automatic high-contrast text for the primary/neutral button style).\n" +
+                        "Custom colors are automatically contrast-protected against the button background.",
+                "default");
         addOption("gui_customisation.privacy_policy_yes_button_foreground_color",
                 "Same as upload_all_button_foreground_color, but for the Yes button in the privacy policy acceptance dialog.\n" +
                         "Default for this button is \"0_178_0\" (dark green color).",
@@ -475,16 +475,6 @@ public class CrashAssistantConfig {
         addOption("gui_customisation.privacy_policy_no_button_foreground_color",
                 "Same as upload_all_button_foreground_color, but for the No button in the privacy policy acceptance dialog.\n" +
                         "Default for this button is \"255_0_0\" (red color).",
-                "255_0_0");
-        addOption("gui_customisation.screenshot_of_gui_notice_animated_border_color",
-                "Color of the animated border for the screenshot notice.\n" +
-                        "format is \"R_G_B\", range is 0-255, for example \"255_0_0\" is red color.\n" +
-                        "Default for this is \"255_0_0\" (red color).",
-                "255_0_0");
-        addOption("gui_customisation.screenshot_of_gui_notice_text_color",
-                "Color of the text for the screenshot notice (inside the animated border).\n" +
-                        "format is \"R_G_B\", range is 0-255, for example \"255_0_0\" is red color.\n" +
-                        "Default for this is \"255_0_0\" (red color).",
                 "255_0_0");
         addOption("gui_customisation.blinking_button_success_color",
                 "Color of the button blinking on success action (e.g. upload all finished).\n" +
@@ -507,8 +497,8 @@ public class CrashAssistantConfig {
                         "WARNING: use only '/' path separator. '\\' will corrupt config!",
                 "");
         addOption("gui_customisation.modpack_logo_large_mode",
-                "If true, the logo will be larger, Replacing a some of `don't send screenshot` notice.\n" +
-                        "If false, it will be smaller and logo will be end right where the `don't send screenshot` notice starts.\n" +
+                "If true, the logo is larger and placed to the right of the title/subtitle block, sized to match its height.\n" +
+                        "If false, the logo is smaller and aligned with the top text row.\n" +
                         "You should try both, but most likely:\n" +
                         "- If you have some long text in the discord/github name, you will love the small one.\n" +
                         "- If the text is short, you will love the large one.",
@@ -542,6 +532,15 @@ public class CrashAssistantConfig {
                         "This patch does not change the report contents; it only allows the crash report to be generated successfully.",
                 true);
 
+        migrateLegacyButtonStyle("gui_customisation.upload_all_button_font_size",
+                "gui_customisation.upload_all_button_foreground_color", "0_178_0", 13, "default");
+        migrateLegacyButtonStyle("gui_customisation.request_help_button_font_size",
+                "gui_customisation.request_help_button_foreground_color", "0_0_178", 13, "default");
+        migrateLegacyButtonStyle("gui_customisation.simple_mode_button_font_size",
+                "gui_customisation.simple_mode_button_foreground_color", "0_0_178", 13, "default");
+        migrateLegacyButtonStyle("gui_customisation.auto_fix_button_font_size",
+                "gui_customisation.auto_fix_button_foreground_color", "0_178_0", 13, "default");
+
         HashSet<String> toRemove = new HashSet<>();
         config.valueMap().forEach((key, value) -> {
             if (value instanceof AbstractCommentedConfig) {
@@ -560,6 +559,19 @@ public class CrashAssistantConfig {
             config.remove(key);
             LOGGER.warn("Removed config option due to it not used in config anymore: " + key);
         });
+    }
+
+    private static void migrateLegacyButtonStyle(String sizeKey, String colorKey,
+                                                 String legacyColor, int newSize, String newColor) {
+        Object currentSize = config.get(sizeKey);
+        Object currentColor = config.get(colorKey);
+        boolean legacySize = (currentSize instanceof Number) && ((Number) currentSize).intValue() == 16;
+        boolean legacyColorMatch = currentColor instanceof String && legacyColor.equals(currentColor);
+        if (legacySize && legacyColorMatch) {
+            config.set(sizeKey, newSize);
+            config.set(colorKey, newColor);
+            LOGGER.info("Migrated legacy GUI button styling for {} / {} to neutral defaults.", sizeKey, colorKey);
+        }
     }
 
     private static <T> void addOption(String path, String comment, T defaultValue) {

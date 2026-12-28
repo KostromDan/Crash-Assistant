@@ -745,4 +745,9 @@ public class CrashAssistantApp {
     public static boolean isTerminatedProcessesLocationFinished() {
         return terminatedProcessesLocationFinished;
     }
+
+    @NoJexl
+    public static String getCustomLatestLogPath() {
+        return customLatestLogPath;
+    }
 }

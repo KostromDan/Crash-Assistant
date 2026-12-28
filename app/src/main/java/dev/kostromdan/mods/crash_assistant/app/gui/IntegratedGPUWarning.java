@@ -49,8 +49,8 @@ public class IntegratedGPUWarning extends JFrame {
         JPanel textPanel = new JPanel(new BorderLayout());
         textPanel.setBorder(
                 BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(Color.LIGHT_GRAY, 1),  // Visible line border
-                        BorderFactory.createEmptyBorder(10, 10, 10, 10)       // Spacing around the text
+                        BorderFactory.createLineBorder(GuiThemeColors.neutralBorder(), 1),
+                        BorderFactory.createEmptyBorder(10, 10, 10, 10)
                 )
         );
         textPanel.add(editorPane, BorderLayout.CENTER);
@@ -64,16 +64,16 @@ public class IntegratedGPUWarning extends JFrame {
         );
 
         // OK button.
-        JButton okButton = new JButton("OK");
+        JButton okButton = new JButton(LanguageProvider.get("gui.ok"));
+        GuiStyle.styleNeutralButton(okButton, 13, null);
+        GuiStyle.setCompactButtonSize(okButton, 80, 28);
         okButton.addActionListener(e -> dispose());
 
         // Auto-Fix button.
         JButton autoFixButton = new JButton(LanguageProvider.get("gui.integrated_gpu_autofix_button"));
-        autoFixButton.setFont(autoFixButton.getFont().deriveFont(Font.BOLD,
-                CrashAssistantConfig.getInteger("gui_customisation.auto_fix_button_font_size")));
-        autoFixButton.setForeground(
-                ControlPanel.deserializeColor(CrashAssistantConfig.get("gui_customisation.auto_fix_button_foreground_color"),
-                        autoFixButton.getForeground()));
+        GuiStyle.stylePrimaryButton(autoFixButton, CrashAssistantGUI.getAutoFixButtonFontSize(),
+                ControlPanel.getConfiguredCustomColor("auto_fix"));
+        GuiStyle.configureCompactActionButton(autoFixButton, 360);
         autoFixButton.addActionListener(e -> {
             String javaPath = JavaBinaryLocator.getJavaBinary();
 
@@ -121,27 +121,23 @@ public class IntegratedGPUWarning extends JFrame {
             }
         });
 
-        // Auto-Fix button panel - full width like Upload All button
-        JPanel autoFixPanel = new JPanel(new GridBagLayout());
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.weightx = 1.0;
-        gbc.gridy = 0;
-        autoFixPanel.add(autoFixButton, gbc);
+        // Auto-Fix button panel - compact left-aligned primary action.
+        JPanel autoFixPanel = new JPanel();
+        GuiStyle.layoutLeftAlignedUniformStack(
+                autoFixPanel, java.util.Collections.singletonList(autoFixButton), 160, 360, 7);
 
-        // Bottom panel that centers both the checkbox and the OK button in the same row.
-        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 5));
-        bottomPanel.add(dontShowAgainCheck);
-        bottomPanel.add(okButton);
+        // Bottom row: checkbox on the left, OK on the right, stacking when needed.
+        JPanel bottomPanel = GuiStyle.createDialogBottomRow(
+                dontShowAgainCheck, okButton, editorPane.getPreferredSize().width);
 
         // Combined bottom section with Auto-Fix button and checkbox/OK button
-        JPanel combinedBottomPanel = new JPanel(new BorderLayout(0, 5));
+        JPanel combinedBottomPanel = new JPanel(new BorderLayout(0, 12));
         combinedBottomPanel.add(autoFixPanel, BorderLayout.NORTH);
         combinedBottomPanel.add(bottomPanel, BorderLayout.SOUTH);
 
         // Main panel to hold textPanel in the center and combinedBottomPanel at the bottom.
-        JPanel mainPanel = new JPanel(new BorderLayout(10, 5));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));  // Extra margin around everything
+        JPanel mainPanel = new JPanel(new BorderLayout(0, 12));
+        mainPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
         mainPanel.add(textPanel, BorderLayout.CENTER);
         mainPanel.add(combinedBottomPanel, BorderLayout.SOUTH);
 

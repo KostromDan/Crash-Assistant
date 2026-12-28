@@ -23,7 +23,6 @@ import dev.kostromdan.mods.crash_assistant.common_config.scripts.script_utils.Ge
 import dev.kostromdan.mods.crash_assistant.app.gui.modlist.ModListComparison;
 import dev.kostromdan.mods.crash_assistant.app.gui.modlist.ModListDiffDialog;
 import dev.kostromdan.mods.crash_assistant.app.gui.modlist.ModListDiffWidget;
-import dev.kostromdan.mods.crash_assistant.app.gui.modlist.history.ModListHistoryDialog;
 
 import javax.swing.*;
 import java.awt.*;
@@ -60,9 +59,11 @@ public class ControlPanel {
     private final boolean modListInitiallyVisible;
     private boolean initialUploadAllGateOpened;
     private boolean individualUploadButtonsActivationScheduled;
-    private JPanel modListContainer;
-    private ModListDiffWidget modpackModListWidget;
-    private ModListDiffWidget historyModListWidget;
+    private JPanel modListPanel;
+    private ModListDiffWidget modListWidget;
+    private boolean modListSectionAllowed = true;
+    private boolean modpackComparisonMode;
+    private static volatile SupportChecklistPanel supportChecklistPanel;
     private volatile GeneratedMessageComparison generatedMessageComparison;
     private String generatedMsg = null;
     private List<FilePanel> generatedMsgBatch = Collections.emptyList();
@@ -73,57 +74,33 @@ public class ControlPanel {
     public ControlPanel(FileListPanel fileListPanel, boolean enableSimpleModeButton, Runnable simpleModeAction) {
         this.fileListPanel = fileListPanel;
 
-        panel = new JPanel(new BorderLayout());
-
         boolean modListEnabled = CrashAssistantConfig.getBoolean("modpack_modlist.enabled");
         modListInitiallyVisible = modListEnabled;
+        modpackComparisonMode = modListEnabled
+                && !PlatformHelp.isLinkDefault()
+                && !ModListDiff.isModpackCreator();
         if (modListEnabled) {
-            modListContainer = new JPanel(new GridBagLayout());
-            modListContainer.setBorder(BorderFactory.createTitledBorder(
-                    LanguageProvider.get("gui.modlist_section_title")));
-            int modListRow = 0;
+            modListPanel = new JPanel(new GridBagLayout());
+            modListPanel.setOpaque(false);
+            modListPanel.setBorder(BorderFactory.createEmptyBorder(0, 16, 12, 16));
 
-            boolean actualModpack = !PlatformHelp.isLinkDefault();
-            boolean modpackCreator = ModListDiff.isModpackCreator();
-            if (actualModpack && !modpackCreator) {
-                modpackModListWidget = new ModListDiffWidget(
-                        () -> showComparison(modpackModListWidget));
-                modpackModListWidget.setLoading(getModpackComparisonSourceLabel());
-                modpackModListWidget.addTo(modListContainer, modListRow++);
-            }
-
-            historyModListWidget = new ModListDiffWidget(
-                    () -> showComparison(historyModListWidget));
-            historyModListWidget.setLoading(getLatestLaunchComparisonSourceLabel());
-            historyModListWidget.addTo(modListContainer, modListRow++);
-
-            JButton showModListHistoryButton = new JButton(
-                    LanguageProvider.get("gui.show_modlist_history_button"));
-            showModListHistoryButton.addActionListener(event -> showModListHistory());
-            GridBagConstraints historyButtonConstraints = new GridBagConstraints();
-            historyButtonConstraints.gridx = 0;
-            historyButtonConstraints.gridy = modListRow;
-            historyButtonConstraints.gridwidth = GridBagConstraints.REMAINDER;
-            historyButtonConstraints.anchor = GridBagConstraints.LINE_START;
-            historyButtonConstraints.insets = new Insets(6, 5, 4, 5);
-            modListContainer.add(showModListHistoryButton, historyButtonConstraints);
-            panel.add(modListContainer, BorderLayout.NORTH);
+            modListWidget = new ModListDiffWidget(() -> showComparison(modListWidget));
+            modListWidget.setLoading(modpackComparisonMode
+                    ? getModpackComparisonSourceLabel()
+                    : getLatestLaunchComparisonSourceLabel());
+            modListWidget.addTo(modListPanel, 0);
         }
 
-        JPanel bottomPanel = new JPanel(new GridBagLayout());
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.weightx = 1.0;
-
-        uploadAllButton = new UploadAllButton(LanguageProvider.get("gui.upload_all_button"));
+        uploadAllButton = new UploadAllButton(SupportChecklistPanel.getUploadButtonText());
         customizeButton(uploadAllButton, "upload_all");
-        uploadAllButton.setText(LanguageProvider.get("gui.upload_all_button"));
+        uploadAllButton.setText(SupportChecklistPanel.getUploadButtonText());
         uploadAllButton.addActionListener(e -> uploadAllFiles());
 
         uploadAllButton.setEnabled(false);
 
         uploadArrayBrowserButton = createUploadArrayBrowserButton();
-        uploadAllRow = new JPanel(new BorderLayout(5, 0));
+        uploadAllRow = new JPanel(new BorderLayout(4, 0));
+        uploadAllRow.setOpaque(false);
         uploadAllRow.add(uploadAllButton, BorderLayout.CENTER);
         uploadAllRow.add(uploadArrayBrowserButton, BorderLayout.EAST);
         listenForFirstUploadArrayRegistration();
@@ -134,34 +111,39 @@ public class ControlPanel {
 
         startInitialUploadAllTimer();
 
-        gbc.gridy = 0;
-        gbc.insets = new Insets(3, 0, 0, 0);
-        bottomPanel.add(uploadAllRow, gbc);
-
-        String formulationType = CrashAssistantConfig.get("general.formulation_type");
-        String suffix = formulationType.equalsIgnoreCase("GITHUB") ? ".github" : "";
-        String requestHelpText = LanguageProvider.get("gui.request_help_button" + suffix);
-        requestHelpButton = new JButton(formatRequestHelpButtonText(requestHelpText));
+        requestHelpButton = new JButton(SupportChecklistPanel.getJoinButtonText());
         customizeButton(requestHelpButton, "request_help");
         requestHelpButton.addActionListener(e -> requestHelp());
         requestHelpButton.setToolTipText(PlatformHelp.getActualHelpLink());
         hideReportButtonIfNeeded();
-        gbc.gridy = 1;
-        gbc.insets = new Insets(5, 0, 0, 0);
-        bottomPanel.add(requestHelpButton, gbc);
 
         if (enableSimpleModeButton && simpleModeAction != null) {
-            showLogsToggleButton = new JButton(formatMainButtonText(LanguageProvider.get("gui.simple_mode.button")));
+            showLogsToggleButton = new JButton();
             customizeButton(showLogsToggleButton, "simple_mode");
             showLogsToggleButton.addActionListener(e -> simpleModeAction.run());
             showLogsToggleButton.setToolTipText(LanguageProvider.get("gui.simple_mode.button"));
             showLogsToggleButton.setVisible(enableSimpleModeButton);
-            gbc.gridy = 2;
-            gbc.insets = new Insets(5, 0, 0, 0);
-            bottomPanel.add(showLogsToggleButton, gbc);
         }
 
-        panel.add(bottomPanel, BorderLayout.SOUTH);
+        supportChecklistPanel = new SupportChecklistPanel(
+                requestHelpButton, uploadAllRow, uploadAllButton, showLogsToggleButton);
+        panel = supportChecklistPanel;
+    }
+
+    public JPanel getModListPanel() {
+        return modListPanel;
+    }
+
+    public void updateSupportPasteInstruction() {
+        if (supportChecklistPanel != null) {
+            supportChecklistPanel.updatePasteInstruction();
+        }
+    }
+
+    public void refreshSupportWrappedWidths() {
+        if (supportChecklistPanel != null) {
+            supportChecklistPanel.refreshWrappedWidths();
+        }
     }
 
     private void startInitialUploadAllTimer() {
@@ -188,8 +170,11 @@ public class ControlPanel {
         long currentTime = Instant.now().toEpochMilli();
         if (currentTime < activationTime) {
             double timeLeft = (activationTime - currentTime) / 1000.0D;
-            uploadAllButton.setText(LanguageProvider.get("gui.upload_all_button_delayed")
-                    .replaceAll("\\$SECONDS\\$", String.format("%.0f", timeLeft)));
+            if (supportChecklistPanel != null) {
+                supportChecklistPanel.setUploadStatusText(
+                        LanguageProvider.get("gui.upload_all_button_delayed")
+                                .replaceAll("\\$SECONDS\\$", String.format("%.0f", timeLeft)));
+            }
             return;
         }
 
@@ -208,21 +193,21 @@ public class ControlPanel {
                 && (!CrashAssistantGUI.isInitialLogAnalysisFinished()
                 || !CrashAssistantApp.isTerminatedProcessesLocationFinished())) {
             uploadAllButton.setEnabled(false);
-            String delayedText = LanguageProvider.get("gui.upload_all_button_analysis_delayed");
-            String previousText = uploadAllButton.getText();
-            uploadAllButton.setText(delayedText);
-            if (!Objects.equals(previousText, uploadAllButton.getText())) {
-                CrashAssistantGUI.resize();
+            if (supportChecklistPanel != null) {
+                supportChecklistPanel.setUploadStatusText(
+                        LanguageProvider.get("gui.upload_all_button_analysis_delayed"));
             }
             return;
         }
 
         CrashAssistantGUI.addMissingLogs();
         initialUploadAllGateOpened = true;
-        uploadAllButton.setText(LanguageProvider.get("gui.upload_all_button"));
+        if (supportChecklistPanel != null) {
+            supportChecklistPanel.setUploadStatusText(null);
+        }
+        uploadAllButton.setText(SupportChecklistPanel.getUploadButtonText());
         uploadAllButton.setEnabled(true);
         uploadAllButton.requestFocusInWindow();
-        uploadAllButton.setPreferredSize(uploadAllButton.getPreferredSize());
         CrashAssistantGUI.resize();
     }
 
@@ -254,39 +239,37 @@ public class ControlPanel {
         }, 1000);
     }
 
-    private static String formatRequestHelpButtonText(String text) {
-        String helpName = PlatformHelp.getActualHelpName();
-        int helpNameStart = text.indexOf(helpName);
-        if (helpNameStart < 0) {
-            return formatMainButtonText(text);
-        }
-
-        int helpNameEnd = helpNameStart + helpName.length();
-        return "<html><center><b>" + escapeHtml(text.substring(0, helpNameStart))
-                + "</b><b>" + escapeHtml(helpName)
-                + "</b><b>" + escapeHtml(text.substring(helpNameEnd))
-                + "</b></center></html>";
-    }
-
-    private static String formatMainButtonText(String text) {
-        return "<html><center><b>" + escapeHtml(text) + "</b></center></html>";
-    }
-
-    private static String escapeHtml(String text) {
-        return text.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;");
-    }
-
     public void customizeButton(JButton button, String button_id) {
         button.setFont(new Font(Font.SANS_SERIF, Font.PLAIN,
                 CrashAssistantConfig.getInteger("gui_customisation." + button_id + "_button_font_size")));
-        button.setForeground(
-                deserializeColor(CrashAssistantConfig.get("gui_customisation." + button_id + "_button_foreground_color"),
-                        button.getForeground()));
-//        button.setBackground(
-//                deserializeColor(CrashAssistantConfig.get("gui_customisation." + button_id + "_button_background_color"),
-//                        button.getBackground())); // todo: Swing brakes gradient if we try to customize BG color,
+        Color configuredForeground = getConfiguredButtonColor(button_id);
+        if (configuredForeground != null) {
+            button.setForeground(configuredForeground);
+        }
+    }
+
+    public static boolean hasCustomButtonColor(String button_id) {
+        String colorString = CrashAssistantConfig.get(
+                "gui_customisation." + button_id + "_button_foreground_color");
+        return colorString != null
+                && !colorString.trim().isEmpty()
+                && !colorString.trim().equalsIgnoreCase("default");
+    }
+
+    /** Returns the raw configured custom color, or null for the neutral/default setting. */
+    public static Color getConfiguredCustomColor(String button_id) {
+        if (!hasCustomButtonColor(button_id)) {
+            return null;
+        }
+        String colorString = CrashAssistantConfig.get(
+                "gui_customisation." + button_id + "_button_foreground_color");
+        return deserializeColor(colorString, GuiThemeColors.buttonForeground());
+    }
+
+    /** Returns the configured, contrast-protected foreground color, or null for the neutral default. */
+    public static Color getConfiguredButtonColor(String button_id) {
+        Color configured = getConfiguredCustomColor(button_id);
+        return configured == null ? null : GuiThemeColors.ensureContrast(configured, GuiThemeColors.buttonBackground(), 4.5);
     }
 
     private JButton createUploadArrayBrowserButton() {
@@ -296,8 +279,7 @@ public class ControlPanel {
         button.setMargin(new Insets(0, 0, 0, 0));
         button.addActionListener(e -> openUploadArrayInBrowser());
 
-        int side = uploadAllButton.getPreferredSize().height;
-        Dimension size = new Dimension(side, side);
+        Dimension size = new Dimension(28, 28);
         button.setPreferredSize(size);
         button.setMinimumSize(size);
         SvgButtonIcon.install(button, GeneratedInternetIcon.ICON);
@@ -358,9 +340,9 @@ public class ControlPanel {
 
         LinkedHashSet<Mod> currentMods = ModListUtils.getCurrentModList(true);
         ModListComparison modpackComparison = null;
-        boolean modpackModListMissing = modpackModListWidget != null
+        boolean modpackModListMissing = modpackComparisonMode
                 && Files.notExists(ModListUtils.getSavedModListPath());
-        if (modpackModListWidget != null && !modpackModListMissing) {
+        if (modpackComparisonMode && !modpackModListMissing) {
             String title = getModpackComparisonTitle(false);
             modpackComparison = ModListComparison.againstCurrent(
                     title,
@@ -410,31 +392,38 @@ public class ControlPanel {
         final boolean finalModpackModListMissing = modpackModListMissing;
         final String finalHistorySourceLabel = historySourceLabel;
         SwingEDT.runAndWait(() -> {
-            if (modpackModListWidget != null) {
-                if (finalModpackModListMissing) {
-                    modpackModListWidget.setUnavailable(
-                            getModpackComparisonSourceLabel(),
-                            LanguageProvider.get("gui.modlist_comparison.modpack_modlist_missing"));
-                } else if (finalModpackComparison != null) {
-                    modpackModListWidget.setComparison(
-                            getModpackComparisonSourceLabel(),
-                            finalModpackComparison,
-                            finalModpackDiff);
+            if (modListWidget != null) {
+                if (modpackComparisonMode) {
+                    if (finalModpackModListMissing) {
+                        modListWidget.setUnavailable(
+                                getModpackComparisonSourceLabel(),
+                                LanguageProvider.get("gui.modlist_comparison.modpack_modlist_missing"));
+                    } else if (finalModpackComparison != null) {
+                        modListWidget.setComparison(
+                                getModpackComparisonSourceLabel(),
+                                finalModpackComparison,
+                                finalModpackDiff);
+                    } else {
+                        modListWidget.setUnavailable(getModpackComparisonSourceLabel());
+                    }
+                } else if (finalHistoryComparison == null) {
+                    modListWidget.setUnavailable(finalHistorySourceLabel);
+                } else {
+                    modListWidget.setComparison(
+                            finalHistorySourceLabel,
+                            finalHistoryComparison,
+                            finalHistoryDiff);
                 }
+                updateModListVisibilityOnEdt();
             }
-            if (finalHistoryComparison == null) {
-                historyModListWidget.setUnavailable(finalHistorySourceLabel);
-            } else {
-                historyModListWidget.setComparison(
-                        finalHistorySourceLabel,
-                        finalHistoryComparison,
-                        finalHistoryDiff);
+            if (modListPanel != null) {
+                modListPanel.revalidate();
+                modListPanel.repaint();
             }
-            modListContainer.revalidate();
-            modListContainer.repaint();
         });
+        CrashAssistantGUI.resize();
 
-        if (modpackModListWidget != null) {
+        if (modpackComparisonMode) {
             generatedMessageComparison = new GeneratedMessageComparison(
                     modpackComparison,
                     getModpackComparisonTitle(true),
@@ -578,20 +567,43 @@ public class ControlPanel {
 
     public void setSimpleModeButtonVisible(boolean visible) {
         SwingEDT.runAndWait(() -> {
-            if (showLogsToggleButton == null) return;
-            showLogsToggleButton.setVisible(visible);
-            panel.revalidate();
-            panel.repaint();
+            if (showLogsToggleButton != null) {
+                showLogsToggleButton.setVisible(visible);
+            }
+            if (supportChecklistPanel != null) {
+                supportChecklistPanel.setSimpleModeButtonVisible(visible);
+            }
+            if (panel != null) {
+                panel.revalidate();
+                panel.repaint();
+            }
         });
     }
 
     public void setModListSectionVisible(boolean visible) {
         SwingEDT.runAndWait(() -> {
-            if (modListContainer == null) return;
-            modListContainer.setVisible(visible);
-            panel.revalidate();
-            panel.repaint();
+            if (modListPanel == null) return;
+            modListSectionAllowed = visible;
+            updateModListVisibilityOnEdt();
+            if (modListPanel.getParent() != null) {
+                modListPanel.getParent().revalidate();
+                modListPanel.getParent().repaint();
+            }
         });
+    }
+
+    private void updateModListVisibilityOnEdt() {
+        if (modListPanel == null) return;
+        boolean visible = modListSectionAllowed
+                && modListWidget != null
+                && modListWidget.shouldShowRow();
+        if (modListPanel.isVisible() != visible) {
+            modListPanel.setVisible(visible);
+            if (modListPanel.getParent() != null) {
+                modListPanel.getParent().revalidate();
+                modListPanel.getParent().repaint();
+            }
+        }
     }
 
     public boolean wasModListInitiallyVisible() {
@@ -751,15 +763,10 @@ public class ControlPanel {
         loader.start();
     }
 
-    private void showModListHistory() {
-        stopMovingToTop = true;
-        ModListHistoryDialog.showDialog(getModListOwner());
-    }
-
     private Window getModListOwner() {
-        Window owner = modListContainer == null
+        Window owner = modListPanel == null
                 ? null
-                : SwingUtilities.getWindowAncestor(modListContainer);
+                : SwingUtilities.getWindowAncestor(modListPanel);
         return owner == null ? CrashAssistantGUI.getFrame() : owner;
     }
 
@@ -878,7 +885,7 @@ public class ControlPanel {
                                         @Override
                                         public void run() {
                                             SwingEDT.runAndWait(() -> {
-                                                uploadAllButton.setText(LanguageProvider.get("gui.upload_all_button"));
+                                                uploadAllButton.setText(SupportChecklistPanel.getUploadButtonText());
                                                 uploadAllButton.setEnabled(true);
                                                 uploadAllButton.requestFocusInWindow();
                                             });
@@ -927,7 +934,7 @@ public class ControlPanel {
                         @Override
                         public void run() {
                             SwingEDT.runAndWait(() -> {
-                                uploadAllButton.setText(LanguageProvider.get("gui.upload_all_finished_button"));
+                                uploadAllButton.setText(SupportChecklistPanel.getUploadFinishedButtonText());
                                 uploadAllButton.setEnabled(true);
                                 uploadAllButton.requestFocusInWindow();
                             });
@@ -1323,9 +1330,6 @@ public class ControlPanel {
 
 
     public static class UploadAllButton extends JButton {
-        static String uploadAllText = LanguageProvider.get("gui.upload_all_button");
-        static String copyAllText = LanguageProvider.get("gui.upload_all_finished_button");
-
         public UploadAllButton(String text) {
             super(processTextBeforeChange(text));
         }
@@ -1336,49 +1340,18 @@ public class ControlPanel {
         }
 
         private static String processTextBeforeChange(String text) {
-            if (text == null || text.startsWith("<html>")) {
-                return text;
-            }
-            String escapedText = escapeHtml(text);
-            if (text.equals(uploadAllText) || text.equals(copyAllText)) {
-                escapedText = splitIntoTwoLines(escapedText);
-            }
-            return "<html><center><b>" + escapedText + "</b></center></html>";
-        }
-
-        private static String splitIntoTwoLines(String text) {
-            if (true) return text; // now we use short formulation as an experiment, so this not needed.
-
-            int length = text.length();
-            // Bias the midpoint about 10% toward the right
-            int biasedMid = (int) (length * 0.50);
-            int bestSpace = -1;
-            int minDistance = Integer.MAX_VALUE;
-
-            // Find the space nearest to the biased midpoint
-            for (int i = 0; i < length; i++) {
-                if (text.charAt(i) == ' ') {
-                    int distance = Math.abs(biasedMid - i);
-                    if (distance < minDistance) {
-                        minDistance = distance;
-                        bestSpace = i;
-                    }
-                }
-            }
-
-            // If no space found, return as-is
-            if (bestSpace == -1) {
-                return text;
-            }
-
-            // Replace the chosen space with <br> for HTML rendering
-            return text.substring(0, bestSpace) + "<br>" + text.substring(bestSpace + 1);
+            // Plain text only: no bold/colored HTML wrappers. Legacy localized labels are
+            // wrapped by SupportChecklistPanel before being passed here.
+            return text;
         }
     }
 
     public static void hideReportButtonIfNeeded() {
         SwingEDT.runAndWait(() -> {
             if (requestHelpButton != null && hideRequestHelpButton) requestHelpButton.setVisible(false);
+            if (supportChecklistPanel != null) {
+                supportChecklistPanel.setJoinStepVisible(!hideRequestHelpButton);
+            }
         });
     }
 }

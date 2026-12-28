@@ -54,16 +54,21 @@ public class FilePanel {
         this.log = log;
 
         panel = new JPanel(new BorderLayout());
-        panel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+        panel.setOpaque(true);
+        panel.setBackground(GuiThemeColors.surfaceBackground());
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, GuiThemeColors.rowSeparator()),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
         DragAndDrop.enableDragAndDrop(panel, Collections.singletonList(log.getFile()));
 
-        JLabel fileNameLabel = new JLabel(log.getName());
+        EllipsisLabel fileNameLabel = new EllipsisLabel(log.getName());
+        fileNameLabel.setFont(fileNameLabel.getFont().deriveFont(Font.PLAIN, 13f));
+        fileNameLabel.setForeground(GuiThemeColors.foreground());
+        fileNameLabel.setToolTipText(log.getName());
         panel.add(fileNameLabel, BorderLayout.CENTER);
 
-        JPanel spacerPanel = new JPanel();
-        spacerPanel.setPreferredSize(new Dimension(0, 0));
-
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        buttonPanel.setOpaque(false);
 
         openButton = createButton(LanguageProvider.get("gui.open_button"), e -> openFile());
         showButton = createButton(LanguageProvider.get("gui.show_in_explorer_button"), e -> showInExplorer());
@@ -78,10 +83,10 @@ public class FilePanel {
         }
 
         fullButtonWidth = calculateMaxButtonWidth();
-        Dimension dim = new Dimension(fullButtonWidth, uploadButton.getPreferredSize().height);
+        Dimension dim = new Dimension(fullButtonWidth, 26);
 
         // Ensure browser button has same height as upload button to prevent resizing
-        Dimension browserDim = new Dimension(browserButton.getPreferredSize().width, dim.height);
+        Dimension browserDim = new Dimension(26, 26);
         browserButton.setPreferredSize(browserDim);
         browserButton.setMinimumSize(browserDim);
         SvgButtonIcon.install(browserButton, GeneratedInternetIcon.ICON);
@@ -89,8 +94,6 @@ public class FilePanel {
         uploadButton.setPreferredSize(dim);
         uploadButton.setMinimumSize(dim);
 
-
-        buttonPanel.add(spacerPanel);
         buttonPanel.add(openButton);
         buttonPanel.add(showButton);
         buttonPanel.add(uploadButton);
@@ -136,7 +139,7 @@ public class FilePanel {
         for (String s : copyStateTexts) {
             if (s != null) {
                 dummy.setText(s);
-                int totalRequired = dummy.getPreferredSize().width + 5 + browserButtonWidth;
+                int totalRequired = dummy.getPreferredSize().width + 6 + browserButtonWidth;
                 max = Math.max(max, totalRequired);
             }
         }
@@ -147,16 +150,21 @@ public class FilePanel {
 
     public JButton createButton(String text, ActionListener actionListener) {
         JButton button = new JButton(text);
+        button.setFont(button.getFont().deriveFont(Font.PLAIN, 12f));
+        button.setMargin(new Insets(2, 8, 2, 8));
         button.addActionListener(actionListener);
+        Dimension preferred = button.getPreferredSize();
+        button.setPreferredSize(new Dimension(preferred.width, 26));
+        button.setMinimumSize(new Dimension(preferred.width, 26));
         return button;
     }
 
     private JButton createIconButton(ActionListener actionListener) {
         JButton button = new JButton();
-        Dimension textSize = new JButton("\uD83C\uDF10").getPreferredSize();
-        button.setPreferredSize(textSize);
-        button.setMinimumSize(button.getPreferredSize());
-
+        Dimension size = new Dimension(26, 26);
+        button.setPreferredSize(size);
+        button.setMinimumSize(size);
+        button.setFont(button.getFont().deriveFont(Font.PLAIN, 12f));
         button.setMargin(new Insets(0, 0, 0, 0));
 
         button.addActionListener(actionListener);
@@ -467,8 +475,10 @@ public class FilePanel {
         }
         String oldText = uploadButton.getText();
         browserButton.setVisible(true);
-        int newWidth = fullButtonWidth - browserButton.getPreferredSize().width - 5;
-        uploadButton.setPreferredSize(new Dimension(newWidth, uploadButton.getPreferredSize().height));
+        int newWidth = Math.max(40, fullButtonWidth - browserButton.getPreferredSize().width - 6);
+        Dimension size = new Dimension(newWidth, 26);
+        uploadButton.setPreferredSize(size);
+        uploadButton.setMinimumSize(size);
         uploadButton.setText(oldText);
     }
 
@@ -478,6 +488,9 @@ public class FilePanel {
             return;
         }
         browserButton.setVisible(false);
+        Dimension size = new Dimension(fullButtonWidth, 26);
+        uploadButton.setPreferredSize(size);
+        uploadButton.setMinimumSize(size);
     }
 
     public String getTooBigReasons(boolean forMsg) {
@@ -613,5 +626,59 @@ public class FilePanel {
 
     public void setWaiting(boolean waiting) {
         this.waiting = waiting;
+    }
+
+    /** Filename label that never widens the row and ellipsizes long names. */
+    private static final class EllipsisLabel extends JLabel {
+        private EllipsisLabel(String text) {
+            super(text);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension preferred = super.getPreferredSize();
+            return new Dimension(0, preferred.height);
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return new Dimension(0, super.getMinimumSize().height);
+        }
+
+        @Override
+        public void paint(Graphics graphics) {
+            String text = getText();
+            if (text == null) {
+                return;
+            }
+            Graphics2D g2 = (Graphics2D) graphics.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                        RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(getFont());
+                g2.setColor(isEnabled() ? getForeground() : UIManager.getColor("Label.disabledForeground"));
+                java.awt.FontMetrics metrics = g2.getFontMetrics();
+                Insets insets = getInsets();
+                int available = Math.max(0, getWidth() - insets.left - insets.right);
+                String display = ellipsize(text, metrics, available);
+                int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+                g2.drawString(display, insets.left, Math.max(metrics.getAscent(), y));
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        private static String ellipsize(String text, java.awt.FontMetrics metrics, int available) {
+            if (metrics.stringWidth(text) <= available) {
+                return text;
+            }
+            String ellipsis = "...";
+            int ellipsisWidth = metrics.stringWidth(ellipsis);
+            int end = text.length();
+            while (end > 0 && metrics.stringWidth(text.substring(0, end)) + ellipsisWidth > available) {
+                end--;
+            }
+            return text.substring(0, end) + ellipsis;
+        }
     }
 }
